@@ -75,16 +75,22 @@ interface Material {
 interface ProductResponse {
   success: boolean
   message: string
-  // The Go backend flattens all list endpoints: data.data is the row array,
-  // and the pagination fields sit directly on data (Laravel-style).
+  // Admin list endpoints return the nested paginate() shape:
+  // data.data = rows, data.meta = pagination. Public/customer requests are
+  // flattened (data.data = rows, meta on data). The reader handles both.
   data: {
-    data: Product[]
-    current_page: number
-    from: number
-    last_page: number
-    per_page: number
-    to: number
-    total: number
+    data: Product[] | { data: Product[] }
+    meta?: {
+      current_page: number
+      from: number
+      last_page: number
+      per_page: number
+      to: number
+      total: number
+    }
+    current_page?: number
+    last_page?: number
+    total?: number
   }
   status: number
 }
@@ -211,10 +217,17 @@ export default function ProductPage() {
       if (!filePath) {
         return "/placeholder.svg?height=100&width=100"
       }
+      // Backend returns absolute URLs built from its APP_URL, which may point
+      // at a different host/port than the one actually serving /storage.
+      // Rebase any /storage/ URL onto the known-good storage origin.
+      const storageIdx = filePath.indexOf("/storage/")
+      if (storageIdx !== -1) {
+        return `${STORAGE_BASE_URL}${filePath.slice(storageIdx + "/storage/".length)}`
+      }
       if (filePath.startsWith("http://") || filePath.startsWith("https://")) {
         return filePath
       }
-      return `${STORAGE_BASE_URL}${filePath}`
+      return `${STORAGE_BASE_URL}${filePath.replace(/^\/+/, "")}`
     },
     [STORAGE_BASE_URL],
   )
@@ -248,10 +261,26 @@ export default function ProductPage() {
       const data: ProductResponse = await response.json()
 
       if (data.success) {
-        setProducts(Array.isArray(data.data?.data) ? data.data.data : [])
-        setCurrentPage(data.data?.current_page ?? 1)
-        setTotalPages(data.data?.last_page ?? 1)
-        setTotalProducts(data.data?.total ?? 0)
+        // Backend returns nested (data.data.data = array, meta on data.meta)
+        // or flat (data.data = array, meta on data). Handle both.
+        const payload = data.data
+        const list =
+          (Array.isArray(payload?.data) ? payload.data : null) ||
+          (Array.isArray(payload?.data?.data) ? payload.data.data : null) ||
+          (Array.isArray(payload) ? payload : null)
+
+        if (list) {
+          setProducts(list)
+          const meta = payload?.meta ?? payload
+          setCurrentPage(meta?.current_page ?? 1)
+          setTotalPages(meta?.last_page ?? 1)
+          setTotalProducts(meta?.total ?? 0)
+          console.log("Products loaded successfully:", list.length, "products")
+        } else {
+          console.error("Unexpected product response structure:", data)
+          setProducts([])
+          setError("No products found.")
+        }
       } else {
         setError(data.message || "Failed to fetch products")
         setProducts([])

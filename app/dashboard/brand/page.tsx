@@ -63,39 +63,6 @@ interface BrandDetailData {
   }
 }
 
-interface PaginationLink {
-  url: string | null
-  label: string
-  active: boolean
-}
-
-interface ApiResponse {
-  success: boolean
-  message: string
-  data: {
-    data: {
-      data: BrandData[]
-    }
-    meta: {
-      current_page: number
-      from: number
-      last_page: number
-      links: PaginationLink[]
-      path: string
-      per_page: number
-      to: number
-      total: number
-    }
-    links: {
-      first: string
-      last: string
-      prev: string | null
-      next: string | null
-    }
-  }
-  status: number
-}
-
 interface ToastNotification {
   id: string
   type: "success" | "error"
@@ -236,21 +203,25 @@ export default function BrandPage() {
           return
         }
 
-        // API returns flat structure: data.data is the array, pagination on data
-        if (
-          responseData.data &&
-          Array.isArray(responseData.data.data)
-        ) {
-          const brandsList = responseData.data.data
-          setBrands(brandsList)
-          setCurrentPage(responseData.data.current_page ?? 1)
-          setTotalPages(responseData.data.last_page ?? 1)
-          setTotalItems(responseData.data.total ?? 0)
-          console.log("Brands loaded successfully:", brandsList.length, "brands")
+        // Backend can return a flat shape (data.data = array, meta on data)
+        // or a nested shape (data.data.data = array, meta on data.meta).
+        const payload = responseData?.data
+        const list =
+          (Array.isArray(payload?.data) ? payload.data : null) ||
+          (Array.isArray(payload?.data?.data) ? payload.data.data : null) ||
+          (Array.isArray(payload) ? payload : null)
+
+        if (list) {
+          setBrands(list)
+          const meta = payload?.meta ?? payload
+          setCurrentPage(meta?.current_page ?? 1)
+          setTotalPages(meta?.last_page ?? 1)
+          setTotalItems(meta?.total ?? 0)
+          console.log("Brands loaded successfully:", list.length, "brands")
         } else {
           console.error("Unexpected API response structure:", responseData)
           setApiError(
-            `Unexpected data format from server. Expected array of brands but got: ${typeof responseData.data}`,
+            `Unexpected data format from server. Expected an array of brands but got: ${typeof payload?.data?.data ?? typeof payload?.data}`,
           )
           setBrands([])
         }
