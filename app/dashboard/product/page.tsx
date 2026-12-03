@@ -21,6 +21,7 @@ import {
   FileText,
   Factory,
   Barcode,
+  Box,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -54,6 +55,8 @@ interface Product {
   status: string
   category: string | null
   brand: string
+  brand_id?: number | string | null
+  category_id?: number | string | null
   made_ids?: number[]
   mades?: { id: number; name: string }[]
   image1: string | null
@@ -62,6 +65,7 @@ interface Product {
   image4: string | null
   image5: string | null
   image6: string | null
+  stock?: number | string | null
   created_at?: string
   updated_at?: string
 }
@@ -133,6 +137,7 @@ export default function ProductPage() {
     status: "active",
     product_type: "",
     color: "",
+    stock: "",
     made_ids: [] as number[],
   })
   const [imageFiles, setImageFiles] = useState<{
@@ -178,6 +183,7 @@ export default function ProductPage() {
     status: "active",
     product_type: "",
     color: "",
+    stock: "",
     made_ids: [] as number[],
   })
   const [editImageFiles, setEditImageFiles] = useState<{
@@ -360,10 +366,24 @@ export default function ProductPage() {
       const data = await response.json()
       console.log("Success response:", data)
 
-      if (data.success && data.data && data.data.general) {
-        setSelectedProduct(data.data.general)
-      } else if (data.success && data.data) {
-        setSelectedProduct(data.data)
+      const pickDetail = (): Product | null => {
+        if (data.success && data.data && data.data.general) return data.data.general
+        if (data.success && data.data) return data.data
+        return null
+      }
+      const detail = pickDetail()
+      if (detail) {
+        // If the API only returned names but not ids, fall back to the
+        // product row already loaded from the list.
+        const merged: Product = { ...product, ...detail }
+        if (
+          (detail.brand_id == null && detail.category_id == null) &&
+          product.brand_id != null
+        ) {
+          merged.brand_id = product.brand_id
+          merged.category_id = product.category_id
+        }
+        setSelectedProduct(merged)
       } else {
         setDetailError(data.message || "Failed to load product details")
       }
@@ -409,6 +429,7 @@ export default function ProductPage() {
       formDataToSend.append("status", formData.status)
       formDataToSend.append("product_type", formData.product_type)
       formDataToSend.append("color", formData.color)
+      formDataToSend.append("stock", formData.stock || "0")
       formData.made_ids.forEach((id) => {
         formDataToSend.append("made_ids[]", id.toString())
       })
@@ -463,6 +484,7 @@ export default function ProductPage() {
           status: "active",
           product_type: "",
           color: "",
+          stock: "",
           made_ids: [],
         })
         setImageFiles({
@@ -592,8 +614,9 @@ export default function ProductPage() {
     }))
   }
 
-  // Fetch categories
-  const fetchCategories = async () => {
+  // Fetch categories — returns the latest list so callers can resolve
+  // name → id synchronously.
+  const fetchCategories = async (): Promise<{ id: number; name: string }[]> => {
     setCategoriesLoading(true)
 
     try {
@@ -607,8 +630,8 @@ export default function ProductPage() {
         setTimeout(() => {
           setNotification((prev) => ({ ...prev, show: false }))
         }, 3000)
-        setCategoriesLoading(false)
-        return
+        setCategories([])
+        return []
       }
 
       const response = await fetch(`${API_BASE_URL}/get-category`, {
@@ -622,7 +645,11 @@ export default function ProductPage() {
       const data = await response.json()
 
       if (data.success) {
-        setCategories(data.data)
+        const rows = Array.isArray(data.data)
+          ? data.data
+          : data.data?.data || data.data?.list || []
+        setCategories(rows)
+        return rows as { id: number; name: string }[]
       } else {
         setNotification({
           show: true,
@@ -647,8 +674,9 @@ export default function ProductPage() {
     }
   }
 
-  // Fetch brands
-  const fetchBrands = async () => {
+  // Fetch brands — returns the latest list so callers can resolve
+  // name → id synchronously without waiting for React state to update.
+  const fetchBrands = async (): Promise<{ id: number; name: string }[]> => {
     setBrandsLoading(true)
 
     try {
@@ -662,8 +690,8 @@ export default function ProductPage() {
         setTimeout(() => {
           setNotification((prev) => ({ ...prev, show: false }))
         }, 3000)
-        setBrandsLoading(false)
-        return
+        setBrands([])
+        return []
       }
 
       const response = await fetch(`${API_BASE_URL}/get-brand`, {
@@ -677,7 +705,11 @@ export default function ProductPage() {
       const data = await response.json()
 
       if (data.success) {
-        setBrands(data.data)
+        const rows = Array.isArray(data.data)
+          ? data.data
+          : data.data?.data || data.data?.list || []
+        setBrands(rows)
+        return rows as { id: number; name: string }[]
       } else {
         setNotification({
           show: true,
@@ -687,6 +719,7 @@ export default function ProductPage() {
         setTimeout(() => {
           setNotification((prev) => ({ ...prev, show: false }))
         }, 3000)
+        return []
       }
     } catch (err) {
       setNotification({
@@ -697,6 +730,7 @@ export default function ProductPage() {
       setTimeout(() => {
         setNotification((prev) => ({ ...prev, show: false }))
       }, 3000)
+      return []
     } finally {
       setBrandsLoading(false)
     }
@@ -732,7 +766,28 @@ export default function ProductPage() {
       const data = await response.json()
 
       if (data.success) {
-        setMaterials(data.data)
+        // Accept any of: flat array, or object wrapper (.data / .list / .mades /
+        // .materials / .rows / .results). The exact key depends on backend.
+        const raw: unknown = data.data
+        const unwrap = (input: unknown): Material[] => {
+          if (Array.isArray(input)) return input as Material[]
+          if (input && typeof input === "object") {
+            const o = input as Record<string, unknown>
+            for (const key of ["data", "list", "mades", "materials", "rows", "results"]) {
+              if (Array.isArray(o[key])) return o[key] as Material[]
+            }
+          }
+          return []
+        }
+        let rows = unwrap(raw)
+        if (rows.length === 0) {
+          // Also try top-level (some backends put the array at the root)
+          rows = unwrap(data)
+        }
+        if (rows.length === 0) {
+          console.warn("[materials] get-material returned success but no rows. Raw:", data)
+        }
+        setMaterials(rows)
       } else {
         setNotification({
           show: true,
@@ -759,16 +814,24 @@ export default function ProductPage() {
 
   useEffect(() => {
     if (createDialogOpen || editDialogOpen) {
-      fetchCategories()
-      fetchBrands()
-      fetchMaterials()
+      if (categories.length === 0) fetchCategories()
+      if (brands.length === 0) fetchBrands()
+      if (materials.length === 0) fetchMaterials()
     }
-  }, [createDialogOpen, editDialogOpen])
+  }, [createDialogOpen, editDialogOpen, categories.length, brands.length, materials.length])
 
   // Edit product functions
   const handleEditClick = async (product: Product) => {
     setEditDialogOpen(true)
     setEditLoading(true)
+
+    // Pre-load reference lists in parallel. fetchBrands / fetchCategories
+    // return the rows so we can resolve name → id synchronously below,
+    // without relying on React state that may not have flushed yet.
+    const [fetchedMaterials, fetchedBrands, fetchedCategories] =
+      await Promise.all([fetchMaterials(), fetchBrands(), fetchCategories()])
+    const brandsNow = fetchedBrands.length > 0 ? fetchedBrands : brands
+    const categoriesNow = fetchedCategories.length > 0 ? fetchedCategories : categories
 
     try {
       const token = localStorage.getItem("token")
@@ -804,17 +867,56 @@ export default function ProductPage() {
             ? productData.mades.map((m: { id: number }) => m.id)
             : []
 
+        // Resolve brand / category id.
+        // The endpoint may return: flat ids (brand_id / category_id),
+        // nested objects (brand.id / category.id), or names only
+        // (brand / category as string). When only names are available,
+        // look them up in the pre-loaded brands / categories lists.
+        const brandName =
+          typeof productData.brand === "string"
+            ? productData.brand
+            : typeof productData.brand === "object" && productData.brand !== null
+              ? (productData.brand as { name?: string }).name
+              : product.brand
+        const categoryName =
+          typeof productData.category === "string"
+            ? productData.category
+            : typeof productData.category === "object" && productData.category !== null
+              ? (productData.category as { name?: string }).name
+              : product.category
+
+        const brandIdRaw =
+          productData.brand_id ??
+          (productData.brand && typeof productData.brand === "object"
+            ? (productData.brand as { id?: number }).id
+            : undefined)
+        const categoryIdRaw =
+          productData.category_id ??
+          (productData.category && typeof productData.category === "object"
+            ? (productData.category as { id?: number }).id
+            : undefined)
+
+        const brandId =
+          brandIdRaw != null
+            ? String(brandIdRaw)
+            : (brandsNow.find((b) => b.name === brandName)?.id?.toString() ?? "")
+        const categoryId =
+          categoryIdRaw != null
+            ? String(categoryIdRaw)
+            : (categoriesNow.find((c) => c.name === categoryName)?.id?.toString() ?? "")
+
         setEditFormData({
           id: productData.id.toString(),
           name: productData.name,
           sku_product: productData.sku_product || "",
-          brand_id: String(productData.brand_id ?? ""),
-          category_id: String(productData.category_id ?? ""),
+          brand_id: brandId,
+          category_id: categoryId,
           description: productData.description,
           size: productData.size || "",
           status: productData.status ? String(productData.status).toLowerCase() : "active",
           product_type: productData.product_type,
           color: productData.color,
+          stock: productData.stock != null ? String(productData.stock) : "",
           made_ids: normalizedMadeIds,
         })
         setExistingImages({
@@ -825,9 +927,6 @@ export default function ProductPage() {
           image5: productData.image5,
           image6: productData.image6,
         })
-        fetchCategories()
-        fetchBrands()
-        fetchMaterials()
       } else {
         setNotification({
           show: true,
@@ -966,6 +1065,7 @@ export default function ProductPage() {
       formDataToSend.append("status", editFormData.status)
       formDataToSend.append("product_type", editFormData.product_type)
       formDataToSend.append("color", editFormData.color)
+      formDataToSend.append("stock", editFormData.stock || "0")
       editFormData.made_ids.forEach((id) => {
         formDataToSend.append("made_ids[]", id.toString())
       })
@@ -1021,6 +1121,7 @@ export default function ProductPage() {
           status: "active",
           product_type: "",
           color: "",
+          stock: "",
           made_ids: [],
         })
         setEditImageFiles({
@@ -1241,6 +1342,7 @@ export default function ProductPage() {
                     <TableHead>Name</TableHead>
                     <TableHead>Brand</TableHead>
                     <TableHead>Category</TableHead>
+                    <TableHead className="w-[80px]">Stock</TableHead>
                     <TableHead>Materials</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -1248,14 +1350,14 @@ export default function ProductPage() {
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="text-center py-8">
+                      <TableCell colSpan={9} className="text-center py-8">
                         <Loader2 className="h-6 w-6 animate-spin mx-auto" />
                         <p className="text-sm text-muted-foreground mt-2">Loading products...</p>
                       </TableCell>
                     </TableRow>
                   ) : products.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="text-center py-8">
+                      <TableCell colSpan={9} className="text-center py-8">
                         <ImageIcon className="h-10 w-10 text-muted-foreground mx-auto mb-2" />
                         <p className="text-muted-foreground">
                           No products found
@@ -1302,6 +1404,11 @@ export default function ProductPage() {
                           ) : (
                             <span className="text-muted-foreground text-sm">None</span>
                           )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={Number(product.stock ?? 0) > 0 ? "default" : "secondary"}>
+                            {product.stock != null ? product.stock : 0}
+                          </Badge>
                         </TableCell>
                         <TableCell className="max-w-[240px]">
                           <span className="text-sm text-muted-foreground">{getProductMaterialsText(product)}</span>
@@ -1526,7 +1633,22 @@ export default function ProductPage() {
                   </div>
                 </div>
 
-                {/* Row 4: Created At and Updated At */}
+                {/* Row 4: Stock */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
+                    <div className="flex items-center justify-center w-8 h-8 bg-cyan-100 rounded-full">
+                      <Box className="h-4 w-4 text-cyan-600" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-muted-foreground">Stock</p>
+                      <p className="font-medium">
+                        {selectedProduct.stock != null ? selectedProduct.stock : "0"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 5: Created At and Updated At */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
                     <div className="flex items-center justify-center w-8 h-8 bg-orange-100 rounded-full">
@@ -1770,6 +1892,19 @@ export default function ProductPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <div>
+                <label className="text-sm font-medium">Stock</label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={formData.stock}
+                  onChange={(e) => handleInputChange("stock", e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="text-sm font-medium">Materials</label>
                 <div className="mt-2 border rounded-md p-3 max-h-40 overflow-y-auto space-y-2">
@@ -2072,6 +2207,19 @@ export default function ProductPage() {
                     </SelectContent>
                   </Select>
                 </div>
+                <div>
+                  <label className="text-sm font-medium">Stock</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={editFormData.stock}
+                    onChange={(e) => handleEditInputChange("stock", e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium">Materials</label>
                   <div className="mt-2 border rounded-md p-3 max-h-40 overflow-y-auto space-y-2">
