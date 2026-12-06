@@ -66,6 +66,7 @@ interface Product {
   image5: string | null
   image6: string | null
   stock?: number | string | null
+  price?: number | string | null
   created_at?: string
   updated_at?: string
 }
@@ -138,6 +139,7 @@ export default function ProductPage() {
     product_type: "",
     color: "",
     stock: "",
+    price: "",
     made_ids: [] as number[],
   })
   const [imageFiles, setImageFiles] = useState<{
@@ -184,6 +186,7 @@ export default function ProductPage() {
     product_type: "",
     color: "",
     stock: "",
+    price: "",
     made_ids: [] as number[],
   })
   const [editImageFiles, setEditImageFiles] = useState<{
@@ -302,6 +305,12 @@ export default function ProductPage() {
 
   useEffect(() => {
     fetchProducts(currentPage)
+    // Prime the master-data lists on mount so the create/edit select
+    // options and material checkboxes are available the moment a dialog
+    // opens, instead of waiting for the dialog-gated fetch below.
+    if (categories.length === 0) fetchCategories()
+    if (brands.length === 0) fetchBrands()
+    if (materials.length === 0) fetchMaterials()
   }, [currentPage])
 
   // Handle search
@@ -430,6 +439,7 @@ export default function ProductPage() {
       formDataToSend.append("product_type", formData.product_type)
       formDataToSend.append("color", formData.color)
       formDataToSend.append("stock", formData.stock || "0")
+      formDataToSend.append("price", formData.price || "0")
       formData.made_ids.forEach((id) => {
         formDataToSend.append("made_ids[]", id.toString())
       })
@@ -485,6 +495,7 @@ export default function ProductPage() {
           product_type: "",
           color: "",
           stock: "",
+          price: "",
           made_ids: [],
         })
         setImageFiles({
@@ -736,8 +747,9 @@ export default function ProductPage() {
     }
   }
 
-  // Fetch materials
-  const fetchMaterials = async () => {
+  // Fetch materials — returns the latest list so callers can render
+  // checkboxes without waiting for React state to flush.
+  const fetchMaterials = async (): Promise<Material[]> => {
     setMaterialsLoading(true)
 
     try {
@@ -752,7 +764,7 @@ export default function ProductPage() {
           setNotification((prev) => ({ ...prev, show: false }))
         }, 3000)
         setMaterialsLoading(false)
-        return
+        return []
       }
 
       const response = await fetch(`${API_BASE_URL}/get-material`, {
@@ -788,6 +800,7 @@ export default function ProductPage() {
           console.warn("[materials] get-material returned success but no rows. Raw:", data)
         }
         setMaterials(rows)
+        return rows
       } else {
         setNotification({
           show: true,
@@ -797,6 +810,7 @@ export default function ProductPage() {
         setTimeout(() => {
           setNotification((prev) => ({ ...prev, show: false }))
         }, 3000)
+        return []
       }
     } catch (err) {
       setNotification({
@@ -807,6 +821,7 @@ export default function ProductPage() {
       setTimeout(() => {
         setNotification((prev) => ({ ...prev, show: false }))
       }, 3000)
+      return []
     } finally {
       setMaterialsLoading(false)
     }
@@ -825,11 +840,13 @@ export default function ProductPage() {
     setEditDialogOpen(true)
     setEditLoading(true)
 
-    // Pre-load reference lists in parallel. fetchBrands / fetchCategories
-    // return the rows so we can resolve name → id synchronously below,
-    // without relying on React state that may not have flushed yet.
-    const [fetchedMaterials, fetchedBrands, fetchedCategories] =
-      await Promise.all([fetchMaterials(), fetchBrands(), fetchCategories()])
+    // Pre-load reference lists. fetchBrands / fetchCategories return the
+    // rows so we can resolve name → id synchronously below, without relying
+    // on React state that may not have flushed yet. fetchMaterials only
+    // populates the checkbox list via state, so we fire it without awaiting.
+    fetchMaterials()
+    const [fetchedBrands, fetchedCategories] =
+      await Promise.all([fetchBrands(), fetchCategories()])
     const brandsNow = fetchedBrands.length > 0 ? fetchedBrands : brands
     const categoriesNow = fetchedCategories.length > 0 ? fetchedCategories : categories
 
@@ -899,11 +916,19 @@ export default function ProductPage() {
         const brandId =
           brandIdRaw != null
             ? String(brandIdRaw)
-            : (brandsNow.find((b) => b.name === brandName)?.id?.toString() ?? "")
+            : (
+                brandsNow.find((b) => b.name === brandName)?.id?.toString() ??
+                brandsNow.find((b) => b.name.toLowerCase() === (brandName ?? "").toLowerCase())?.id?.toString() ??
+                ""
+              )
         const categoryId =
           categoryIdRaw != null
             ? String(categoryIdRaw)
-            : (categoriesNow.find((c) => c.name === categoryName)?.id?.toString() ?? "")
+            : (
+                categoriesNow.find((c) => c.name === categoryName)?.id?.toString() ??
+                categoriesNow.find((c) => c.name.toLowerCase() === (categoryName ?? "").toLowerCase())?.id?.toString() ??
+                ""
+              )
 
         setEditFormData({
           id: productData.id.toString(),
@@ -917,6 +942,7 @@ export default function ProductPage() {
           product_type: productData.product_type,
           color: productData.color,
           stock: productData.stock != null ? String(productData.stock) : "",
+          price: productData.price != null ? String(productData.price) : "",
           made_ids: normalizedMadeIds,
         })
         setExistingImages({
@@ -1066,6 +1092,7 @@ export default function ProductPage() {
       formDataToSend.append("product_type", editFormData.product_type)
       formDataToSend.append("color", editFormData.color)
       formDataToSend.append("stock", editFormData.stock || "0")
+      formDataToSend.append("price", editFormData.price || "0")
       editFormData.made_ids.forEach((id) => {
         formDataToSend.append("made_ids[]", id.toString())
       })
@@ -1122,6 +1149,7 @@ export default function ProductPage() {
           product_type: "",
           color: "",
           stock: "",
+          price: "",
           made_ids: [],
         })
         setEditImageFiles({
@@ -1343,6 +1371,7 @@ export default function ProductPage() {
                     <TableHead>Brand</TableHead>
                     <TableHead>Category</TableHead>
                     <TableHead className="w-[80px]">Stock</TableHead>
+                    <TableHead className="w-[120px]">Harga</TableHead>
                     <TableHead>Materials</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
@@ -1350,14 +1379,14 @@ export default function ProductPage() {
                 <TableBody>
                   {loading ? (
                     <TableRow>
-                      <TableCell colSpan={9} className="text-center py-8">
+                      <TableCell colSpan={10} className="text-center py-8">
                         <Loader2 className="h-6 w-6 animate-spin mx-auto" />
                         <p className="text-sm text-muted-foreground mt-2">Loading products...</p>
                       </TableCell>
                     </TableRow>
                   ) : products.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={9} className="text-center py-8">
+                      <TableCell colSpan={10} className="text-center py-8">
                         <ImageIcon className="h-10 w-10 text-muted-foreground mx-auto mb-2" />
                         <p className="text-muted-foreground">
                           No products found
@@ -1409,6 +1438,15 @@ export default function ProductPage() {
                           <Badge variant={Number(product.stock ?? 0) > 0 ? "default" : "secondary"}>
                             {product.stock != null ? product.stock : 0}
                           </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {product.price != null ? (
+                            <span className="text-sm">
+                              Rp{Number(product.price).toLocaleString("id-ID")}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">-</span>
+                          )}
                         </TableCell>
                         <TableCell className="max-w-[240px]">
                           <span className="text-sm text-muted-foreground">{getProductMaterialsText(product)}</span>
@@ -1633,7 +1671,7 @@ export default function ProductPage() {
                   </div>
                 </div>
 
-                {/* Row 4: Stock */}
+                {/* Row 4: Stock and Price */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
                     <div className="flex items-center justify-center w-8 h-8 bg-cyan-100 rounded-full">
@@ -1643,6 +1681,19 @@ export default function ProductPage() {
                       <p className="text-sm font-medium text-muted-foreground">Stock</p>
                       <p className="font-medium">
                         {selectedProduct.stock != null ? selectedProduct.stock : "0"}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-lg">
+                    <div className="flex items-center justify-center w-8 h-8 bg-amber-100 rounded-full">
+                      <Tag className="h-4 w-4 text-amber-600" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-muted-foreground">Harga</p>
+                      <p className="font-medium">
+                        {selectedProduct.price != null
+                          ? `Rp${Number(selectedProduct.price).toLocaleString("id-ID")}`
+                          : "-"}
                       </p>
                     </div>
                   </div>
@@ -1899,6 +1950,16 @@ export default function ProductPage() {
                   min={0}
                   value={formData.stock}
                   onChange={(e) => handleInputChange("stock", e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium">Harga (Rp)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={formData.price}
+                  onChange={(e) => handleInputChange("price", e.target.value)}
                   placeholder="0"
                 />
               </div>
@@ -2214,6 +2275,16 @@ export default function ProductPage() {
                     min={0}
                     value={editFormData.stock}
                     onChange={(e) => handleEditInputChange("stock", e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Harga (Rp)</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={editFormData.price}
+                    onChange={(e) => handleEditInputChange("price", e.target.value)}
                     placeholder="0"
                   />
                 </div>
