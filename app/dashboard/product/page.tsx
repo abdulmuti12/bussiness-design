@@ -67,6 +67,7 @@ interface Product {
   image6: string | null
   stock?: number | string | null
   price?: number | string | null
+  discount_percent?: number | string | null
   created_at?: string
   updated_at?: string
 }
@@ -140,6 +141,7 @@ export default function ProductPage() {
     color: "",
     stock: "",
     price: "",
+    discount_percent: "",
     made_ids: [] as number[],
   })
   const [imageFiles, setImageFiles] = useState<{
@@ -187,6 +189,7 @@ export default function ProductPage() {
     color: "",
     stock: "",
     price: "",
+    discount_percent: "",
     made_ids: [] as number[],
   })
   const [editImageFiles, setEditImageFiles] = useState<{
@@ -440,6 +443,7 @@ export default function ProductPage() {
       formDataToSend.append("color", formData.color)
       formDataToSend.append("stock", formData.stock || "0")
       formDataToSend.append("price", formData.price || "0")
+      formDataToSend.append("discount_percent", formData.discount_percent || "0")
       formData.made_ids.forEach((id) => {
         formDataToSend.append("made_ids[]", id.toString())
       })
@@ -496,6 +500,7 @@ export default function ProductPage() {
           color: "",
           stock: "",
           price: "",
+          discount_percent: "",
           made_ids: [],
         })
         setImageFiles({
@@ -943,6 +948,8 @@ export default function ProductPage() {
           color: productData.color,
           stock: productData.stock != null ? String(productData.stock) : "",
           price: productData.price != null ? String(productData.price) : "",
+          discount_percent:
+            productData.discount_percent != null ? String(productData.discount_percent) : "",
           made_ids: normalizedMadeIds,
         })
         setExistingImages({
@@ -1093,6 +1100,7 @@ export default function ProductPage() {
       formDataToSend.append("color", editFormData.color)
       formDataToSend.append("stock", editFormData.stock || "0")
       formDataToSend.append("price", editFormData.price || "0")
+      formDataToSend.append("discount_percent", editFormData.discount_percent || "0")
       editFormData.made_ids.forEach((id) => {
         formDataToSend.append("made_ids[]", id.toString())
       })
@@ -1150,6 +1158,7 @@ export default function ProductPage() {
           color: "",
           stock: "",
           price: "",
+          discount_percent: "",
           made_ids: [],
         })
         setEditImageFiles({
@@ -1695,6 +1704,11 @@ export default function ProductPage() {
                           ? `Rp${Number(selectedProduct.price).toLocaleString("id-ID")}`
                           : "-"}
                       </p>
+                      {Number(selectedProduct.discount_percent ?? 0) > 0 && (
+                        <p className="text-xs text-green-600">
+                          Diskon {selectedProduct.discount_percent}%
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1960,6 +1974,18 @@ export default function ProductPage() {
                   min={0}
                   value={formData.price}
                   onChange={(e) => handleInputChange("price", e.target.value)}
+                  placeholder="0"
+                />
+              </div>
+              <div>
+                <label className="text-sm font-medium">Discount (%)</label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.01"
+                  value={formData.discount_percent}
+                  onChange={(e) => handleInputChange("discount_percent", e.target.value)}
                   placeholder="0"
                 />
               </div>
@@ -2285,6 +2311,18 @@ export default function ProductPage() {
                     min={0}
                     value={editFormData.price}
                     onChange={(e) => handleEditInputChange("price", e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Discount (%)</label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="0.01"
+                    value={editFormData.discount_percent}
+                    onChange={(e) => handleEditInputChange("discount_percent", e.target.value)}
                     placeholder="0"
                   />
                 </div>
