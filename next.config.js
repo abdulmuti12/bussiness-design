@@ -25,7 +25,7 @@ const securityHeaders = [
 const nextConfig = {
   devIndicators: {
     buildActivity: false,
-    buildActivityPosition: "bottom-right",
+    position: "bottom-right",
   },
   typescript: {
     ignoreBuildErrors: true,
@@ -34,21 +34,32 @@ const nextConfig = {
   poweredByHeader: false,
   images: {
     unoptimized: true,
-    domains: ['localhost'],
-     remotePatterns: [
-    {
-      protocol: 'http',
-      hostname: 'localhost',
-      port: '8000',
-      pathname: '/**',
-    },
-    {
-      protocol: 'http',
-      hostname: 'localhost',
-      port: '8080',
-      pathname: '/**',
-    },
-  ],
+    remotePatterns: [
+      {
+        protocol: 'http',
+        hostname: 'localhost',
+        port: '8000',
+        pathname: '/**',
+      },
+      {
+        protocol: 'http',
+        hostname: 'localhost',
+        port: '8080',
+        pathname: '/**',
+      },
+      {
+        protocol: 'http',
+        hostname: '127.0.0.1',
+        port: '8000',
+        pathname: '/**',
+      },
+      {
+        protocol: 'http',
+        hostname: '127.0.0.1',
+        port: '8080',
+        pathname: '/**',
+      },
+    ],
   },
   async headers() {
     return [

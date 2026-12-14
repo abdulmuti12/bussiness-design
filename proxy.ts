@@ -2,11 +2,11 @@ import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
 /**
- * Security headers middleware.
+ * Security headers proxy (renamed from `middleware` in Next 16).
  * Adds HSTS, X-Frame-Options, CSP, X-Content-Type-Options and
  * removes fingerprinting headers exposed by default.
  */
-export function middleware(request: NextRequest) {
+export function proxy(request: NextRequest) {
   const response = NextResponse.next()
 
   // 1. Strict-Transport-Security (HSTS) — enforce HTTPS for 1 year
