@@ -834,11 +834,13 @@ export default function ProductPage() {
 
   useEffect(() => {
     if (createDialogOpen || editDialogOpen) {
-      if (categories.length === 0) fetchCategories()
-      if (brands.length === 0) fetchBrands()
-      if (materials.length === 0) fetchMaterials()
+      // Always refresh on open: brands/categories may have been added elsewhere
+      // since this page mounted, and the cached lists would otherwise stay stale.
+      fetchCategories()
+      fetchBrands()
+      fetchMaterials()
     }
-  }, [createDialogOpen, editDialogOpen, categories.length, brands.length, materials.length])
+  }, [createDialogOpen, editDialogOpen])
 
   // Edit product functions
   const handleEditClick = async (product: Product) => {

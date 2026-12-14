@@ -18,6 +18,7 @@ import {
   Mail,
   Image,
   Palette,
+  Receipt,
 } from "lucide-react"
 import {
   Sidebar,
@@ -109,6 +110,11 @@ const defaultMenuItems = [
     url: "/dashboard/logo",
     icon: Palette,
   },
+  {
+    title: "Transaction",
+    url: "/dashboard/transaction",
+    icon: Receipt,
+  },
 ]
 
 const iconByRoute: Record<string, typeof Home> = {
@@ -126,6 +132,7 @@ const iconByRoute: Record<string, typeof Home> = {
   "dashboard/promotion": Gift,
   "dashboard/contact-us": Mail,
   "dashboard/logo": Palette,
+  "dashboard/transaction": Receipt,
 }
 
 const getSafeUrl = (route: string) => (route.startsWith("/") ? route : `/${route}`)

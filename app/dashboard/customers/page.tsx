@@ -204,7 +204,7 @@ export default function CustomersPage() {
         return
       }
 
-      const response = await fetch(`${API_URL}/customers/customer-data/${customer.id}`, {
+      const response = await fetch(`${ADMINS_API_BASE_URL}/customer/${customer.id}`, {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -570,6 +570,10 @@ export default function CustomersPage() {
                   </div>
                   <p className="text-sm text-red-600">{detailError}</p>
                 </div>
+              </div>
+            ) : !detailedCustomerData ? (
+              <div className="py-8 text-center text-slate-500">
+                <span>Detail belum dimuat.</span>
               </div>
             ) : (
               <div className="space-y-6">
