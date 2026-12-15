@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { manualPaymentConfirmation } from "./payment-confirmation.mjs"
+import { FulfillmentControls, type FulfillmentAction } from "./fulfillment-controls"
 import {
   Search,
   Eye,
@@ -60,6 +61,15 @@ interface Transaction {
   total_payment: number | string | null
   status: string
   payment_status: string
+  checkout_managed?: boolean | number | string
+  can_cancel?: boolean | number | string
+  payment_due_at?: string | null
+  shipping_courier?: string | null
+  tracking_number?: string | null
+  tracking_courier?: string | null
+  shipped_at?: string | null
+  delivered_at?: string | null
+  refunded_at?: string | null
   note: string | null
   address_id: number | string | null
   customer_name?: string | null
@@ -122,7 +132,7 @@ export default function TransactionPage() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const [confirmMsg, setConfirmMsg] = useState<string | null>(null)
+  const [confirmMsg, setConfirmMsg] = useState<{ text: string; error: boolean } | null>(null)
   const confirmation = manualPaymentConfirmation(selectedTransaction)
 
   const fetchTransactions = async (page = 1, transactionCode = "", from = dateFrom, to = dateTo) => {
@@ -256,41 +266,42 @@ export default function TransactionPage() {
     }
   }
 
-  const confirmManualPayment = async () => {
-    if (!selectedTransaction || !confirmation || confirming || detailLoading || detailError) return
+  const submitOrderAction = async (action: "confirm-payment" | FulfillmentAction, payload = {}) => {
+    if (!selectedTransaction || confirming || detailLoading || detailError) return
+    if (action === "confirm-payment" && !confirmation) return
+    const id = selectedTransaction.id
     const token = localStorage.getItem("token")
     if (!token) {
-      setConfirmMsg("Authentication required. Please login.")
+      setConfirmMsg({ text: "Authentication required. Please login.", error: true })
       return
     }
     setConfirming(true)
     setConfirmMsg(null)
     try {
+      const endpoint = action === "confirm-payment" ? action : `fulfillment/${action}`
       const response = await fetch(
-        `${API_BASE_URL}/transaction/${selectedTransaction.id}/confirm-payment`,
+        `${API_BASE_URL}/transaction/${id}/${endpoint}`,
         {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
           },
+          body: JSON.stringify(payload),
         }
       )
       const data = await response.json()
       if (response.ok && data.success) {
-        const updated: Transaction = { ...selectedTransaction, payment_status: data.data.payment_status, status: data.data.status, amount_waiting: data.data.amount_waiting }
-        setSelectedTransaction(updated)
-        setTransactions((prev) =>
-          prev.map((t) =>
-            t.id === updated.id ? { ...t, payment_status: updated.payment_status, status: updated.status } : t
-          )
-        )
-        setConfirmMsg("Pembayaran dikonfirmasi manual.")
+        const changes: Partial<Transaction> = data.data
+        delete changes.product
+        setSelectedTransaction((current) => current?.id === id ? { ...current, ...changes } : current)
+        setTransactions((prev) => prev.map((row) => row.id === id ? { ...row, ...changes } : row))
+        setConfirmMsg({ text: data.message || "Pesanan diperbarui.", error: false })
       } else {
-        setConfirmMsg(data.message || "Gagal konfirmasi pembayaran.")
+        setConfirmMsg({ text: data.message || "Pesanan belum dapat diperbarui.", error: true })
       }
     } catch (err) {
-      setConfirmMsg("Gagal konfirmasi pembayaran. Silakan coba lagi.")
+      setConfirmMsg({ text: "Pesanan belum dapat diperbarui. Silakan coba lagi.", error: true })
     } finally {
       setConfirming(false)
     }
@@ -536,7 +547,7 @@ export default function TransactionPage() {
 
       {/* Transaction Detail Dialog */}
       <Dialog open={detailDialogOpen} onOpenChange={setDetailDialogOpen}>
-        <DialogContent className="sm:max-w-3xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Transaction Details</DialogTitle>
             <DialogDescription>Detailed information about the selected transaction.</DialogDescription>
@@ -751,18 +762,23 @@ export default function TransactionPage() {
             </div>
           )}
 
+          {selectedTransaction && !detailLoading && !detailError && (
+            <FulfillmentControls key={selectedTransaction.id} order={selectedTransaction} busy={confirming}
+              onAction={(action, payload) => void submitOrderAction(action, payload)} />
+          )}
           <DialogFooter className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             {confirmMsg && (
               <p
-                className={`text-sm ${confirmMsg.startsWith("Pembayaran") ? "text-emerald-600" : "text-red-600"}`}
+                role={confirmMsg.error ? "alert" : "status"}
+                className={`text-sm ${confirmMsg.error ? "text-red-600" : "text-emerald-600"}`}
               >
-                {confirmMsg}
+                {confirmMsg.text}
               </p>
             )}
             <div className="flex gap-2 ml-auto">
               {confirmation && (
                 <Button
-                  onClick={confirmManualPayment}
+                  onClick={() => void submitOrderAction("confirm-payment")}
                   disabled={confirming || detailLoading || !!detailError}
                   className="bg-emerald-600 hover:bg-emerald-700 text-white"
                 >

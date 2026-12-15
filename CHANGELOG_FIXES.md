@@ -1,5 +1,19 @@
 # Catatan Perbaikan
 
+### Fix #2 — Admin mencatat pengiriman dan refund dari transaksi
+
+| Item | Detail |
+|---|---|
+| Tanggal | 2026-12-14 |
+| File | `app/dashboard/transaction/page.tsx`, `fulfillment-controls.tsx`, `payment-confirmation.mjs` |
+| Masalah | Dashboard transaksi hanya bisa mengonfirmasi pembayaran. |
+| Akar | Detail belum menerima tenggat, data resi, atau kontrol status setelah checkout. |
+| Fix | Tampilkan tenggat, kontrol pembatalan, form resi, konfirmasi penerimaan, dan pencatatan refund setelah dana dikembalikan. |
+| Verifikasi | Empat unit test admin lulus. Chrome pada fixture menyelesaikan konfirmasi, pengisian resi, penerimaan barang, dan pencatatan refund. |
+| Pelajaran | Ambil status terbaru dari respons API agar tindakan yang sudah dilakukan hilang dari detail transaksi. |
+| Log Keyword | `tracking_number`, `fulfillment-controls`, `Catat refund manual` |
+| Deploy | Dashboard lokal pada port 3001. |
+
 ### Fix #1 — Admin mengonfirmasi pembayaran satu kali untuk seluruh checkout
 
 | Item | Detail |
